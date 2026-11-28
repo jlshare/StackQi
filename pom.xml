@@ -5,8 +5,12 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.jlshare</groupId>
-    <artifactId>JLPro</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <artifactId>StackQi</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+    <modules>
+        <module>j-auth</module>
+    </modules>
 
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
@@ -44,6 +48,14 @@
                 <version>0.12.6</version>
                 <scope>runtime</scope>
             </dependency>
+
+
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>3.0.3</version>
+            </dependency>
+
         </dependencies>
     </dependencyManagement>
 </project>
