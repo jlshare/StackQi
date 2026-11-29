@@ -52,6 +52,7 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public TokenContext verify(String jwtToken) {
+        //验签、防篡改、解析
         Claims claims = jwtParser.parseSignedClaims(jwtToken).getPayload();
         String tokenId = claims.getId();
         String subject = claims.getSubject();
