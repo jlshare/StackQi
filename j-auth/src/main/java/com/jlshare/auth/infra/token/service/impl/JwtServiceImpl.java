@@ -67,22 +67,4 @@ public class JwtServiceImpl implements JwtService {
         return new TokenContext(tokenId, subject, issuedAt.getTime(), expiresAt.getTime(), null);
     }
 
-    private Set<String> readRoles(Claims claims) {
-        Object rolesClaim = claims.get("roles");
-        if (rolesClaim == null) {
-            return Set.of();
-        }
-        if (!(rolesClaim instanceof List<?>)) {
-            throw new MalformedJwtException("JWT roles must be an array of strings");
-        }
-
-        Set<String> roles = new HashSet<>();
-        for (Object role : (List<?>) rolesClaim) {
-            if (!(role instanceof String)) {
-                throw new MalformedJwtException("JWT roles must be an array of strings");
-            }
-            roles.add((String) role);
-        }
-        return roles;
-    }
 }

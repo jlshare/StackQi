@@ -3,7 +3,7 @@ auth:
     issuer: com.jlshare
     audience: jlpro-api
     access-token-ttl: 15m
-    secret-base64: "${AUTH_JWT_SECRET_BASE64:}"
+    secret-base64: "${AUTH_JWT_SECRET_BASE64:6e5IQEECMgp10j409sku21qucfYTke0O8iD7qDdE/NbmiJHllpzmrKLpu4TlpZXok4k=}"
     clock-skew: 0s
 
   refresh-token:
