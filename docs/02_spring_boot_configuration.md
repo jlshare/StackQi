@@ -1,6 +1,6 @@
 # Spring Boot 配置加载、Bean 注册与初始化
 
-以 JLPro 的 `j-auth` 模块为例，Spring Boot 先加载配置，再通过组件扫描登记 `JwtTokenConfig`，创建对象后绑定配置，最后调用 `@PostConstruct` 方法。项目使用 Spring Boot `3.5.9`。
+以 JLPro 的 `j-auth` 模块为例，Spring Boot 先加载配置，再通过组件扫描登记 `JwtTokenConfig2`，创建对象后绑定配置，最后调用 `@PostConstruct` 方法。项目使用 Spring Boot `3.5.9`。
 
 ## 配置文件如何加载
 
@@ -35,7 +35,7 @@ spring:
 
 | 注册方式 | 怎么用 | 适用场景 |
 | --- | --- | --- |
-| 组件扫描 | 配置类同时标注 `@Component` 和 `@ConfigurationProperties`。 | 当前 `JwtTokenConfig` 的写法，使用 JavaBean 绑定。 |
+| 组件扫描 | 配置类同时标注 `@Component` 和 `@ConfigurationProperties`。 | 当前 `JwtTokenConfig2` 的写法，使用 JavaBean 绑定。 |
 | 显式注册 | 在启动类或其他 Spring 配置类上添加 `@EnableConfigurationProperties(JwtTokenConfig.class)`，属性类保留 `@ConfigurationProperties`。 | 希望在一个位置看到明确启用了哪些配置类。 |
 | 配置属性扫描 | 在启动类上添加 `@ConfigurationPropertiesScan`，属性类保留 `@ConfigurationProperties`。 | 配置类较多，希望按包自动注册。默认扫描声明该注解的类所在包及其子包。 |
 
