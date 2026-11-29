@@ -4,20 +4,14 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
-import java.util.Base64;
 
 @ConfigurationProperties(prefix = "auth.jwt")
 public class JwtTokenConfig {
 
-    private static final int HS256_MINIMUM_KEY_BYTES = 32;
-
     private String issuer;
     private String audience;
     private Duration accessTokenTtl;
-    private String secretBase64;
     private Duration clockSkew = Duration.ZERO;
-
-
 
     @PostConstruct
     public void validate() {
@@ -29,18 +23,7 @@ public class JwtTokenConfig {
         }
 
         requireNonBlank(issuer, "auth.jwt.issuer");
-        requireNonBlank(secretBase64, "auth.jwt.secret-base64");
         requireNonBlank(audience, "auth.jwt.audience");
-
-        int keyLength;
-        try {
-            keyLength = Base64.getDecoder().decode(secretBase64).length;
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalStateException("auth.jwt.secret-base64 must be valid Base64");
-        }
-        if (keyLength < HS256_MINIMUM_KEY_BYTES) {
-            throw new IllegalStateException("auth.jwt.secret-base64 must decode to at least 32 bytes for HS256");
-        }
     }
 
     private static void requireNonBlank(String value, String property) {
@@ -73,14 +56,6 @@ public class JwtTokenConfig {
 
     public void setAccessTokenTtl(Duration accessTokenTtl) {
         this.accessTokenTtl = accessTokenTtl;
-    }
-
-    public String getSecretBase64() {
-        return secretBase64;
-    }
-
-    public void setSecretBase64(String secretBase64) {
-        this.secretBase64 = secretBase64;
     }
 
     public Duration getClockSkew() {

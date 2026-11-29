@@ -43,7 +43,7 @@ spring:
 
 ## `@PostConstruct` 与初始化校验
 
-Spring Boot 3 使用 `jakarta.annotation.PostConstruct`。普通 Bean 的回调写成无参数、返回 `void` 的实例方法。容器会在这个 Bean 的依赖注入和配置绑定完成后调用它。项目中的 `JwtTokenConfig.validate()` 用这个时机检查有效期、时钟容差和 Base64 密钥。方法抛出异常时，该 Bean 初始化失败。 [Spring Framework 生命周期回调文档](https://docs.spring.io/spring-framework/reference/6.2/core/beans/annotation-config/postconstruct-and-predestroy-annotations.html) · [Jakarta Annotations 规范](https://jakarta.ee/specifications/annotations/2.1/annotations-spec-2.1.html)
+Spring Boot 3 使用 `jakarta.annotation.PostConstruct`。普通 Bean 的回调写成无参数、返回 `void` 的实例方法。容器会在这个 Bean 的依赖注入和配置绑定完成后调用它。项目中的 `JwtTokenConfig.validate()` 用这个时机检查有效期和时钟容差。`AuthConfig` 在构造时单独校验 Base64 密钥。方法抛出异常时，该 Bean 初始化失败。 [Spring Framework 生命周期回调文档](https://docs.spring.io/spring-framework/reference/6.2/core/beans/annotation-config/postconstruct-and-predestroy-annotations.html) · [Jakarta Annotations 规范](https://jakarta.ee/specifications/annotations/2.1/annotations-spec-2.1.html)
 
 下面把示例缩小到一个属性，演示三个注解如何配合。
 

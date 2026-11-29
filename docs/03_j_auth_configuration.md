@@ -25,9 +25,9 @@
 
 ### 密钥如何进入应用
 
-先用安全随机数生成至少 32 字节的 HS256 密钥，再把这段字节做 Base64 编码，将得到的文本设置为 `AUTH_JWT_SECRET_BASE64`。Spring 读取环境变量，`JwtTokenConfig` 在初始化时检查能否按 Base64 解码，以及解码后的长度是否达到 32 字节。签名和验签使用的是解码后的字节。 [JJWT 密钥生成和编码说明](https://raw.githubusercontent.com/jwtk/jjwt/0.12.6/README.adoc)
+先用安全随机数生成至少 32 字节的 HS256 密钥，再把这段字节做 Base64 编码，将得到的文本设置为 `AUTH_JWT_SECRET_BASE64`。Spring 从环境变量取值，`AuthConfig` 在启动时检查 Base64 格式和解码后的长度，再用创建好的密钥初始化签发服务和验签器。 [JJWT 密钥生成和编码说明](https://raw.githubusercontent.com/jwtk/jjwt/0.12.6/README.adoc)
 
-占位符末尾的 `:` 表示环境变量缺失时使用空字符串，随后启动校验会报错。Base64 文本可还原出完整密钥，部署时应作为敏感配置保存。 [Spring Boot 配置占位符文档](https://docs.spring.io/spring-boot/3.5/reference/features/external-config.html#features.external-config.files.property-placeholders) · [JwtTokenConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/JwtTokenConfig.java)
+占位符末尾的 `:` 表示环境变量缺失时使用空字符串，随后启动校验会报错。Base64 文本可还原出完整密钥，部署时应作为敏感配置保存。 [Spring Boot 配置占位符文档](https://docs.spring.io/spring-boot/3.5/reference/features/external-config.html#features.external-config.files.property-placeholders) · [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java)
 
 ## `auth.yaml` 中的刷新会话配置
 
@@ -38,4 +38,4 @@
 
 续签时，新的 Refresh Token 到期时间取「本次续签时间 + `7d`」和「首次登录时间 + `30d`」中的较早值。例如，登录满 29 天时成功续签，新的 Refresh Token 最多还能用 1 天。
 
-`AuthConfig` 注册 `JwtTokenConfig` 和单例签名密钥，`JwtServiceImpl2` 使用它们签发和验证 Access Token。`JwtTokenConfig2` 已绑定并校验刷新会话的两个时限，续签服务接入后执行这些规则。 [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java) · [JwtTokenConfig2.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/JwtTokenConfig2.java) · [JwtServiceImpl.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/service/impl/JwtServiceImpl.java)
+`AuthConfig` 注册 `JwtService` 和 `JwtParser`，签名密钥保存在私有字段中。验签器和服务通过构造时拿到的密钥处理 Access Token。刷新会话的两个时限由后续续签服务读取和执行。 [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java) · [JwtServiceImpl.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/service/impl/JwtServiceImpl.java)
