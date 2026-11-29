@@ -1,2 +1,11 @@
+auth:
+  jwt:
+    issuer: com.jlshare
+    audience: jlpro-api
+    access-token-ttl: 15m
+    secret-base64: "${AUTH_JWT_SECRET_BASE64:}"
+    clock-skew: 0s
 
-
+  refresh-token:
+    idle-timeout: 7d
+    max-session-lifetime: 30d
