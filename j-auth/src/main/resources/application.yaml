@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: 8888
 
 
 
@@ -8,3 +8,26 @@ server:
 spring:
   config:
     import: "classpath:auth.yaml"
+  datasource:
+    url: "${J_AUTH_DB_URL:jdbc:mysql://192.168.75.130:3306/my-app?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true}"
+    username: "j-auth"
+    password: "1qaz@WSX"
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      data-source-properties:
+        connectionTimeZone: "Asia/Shanghai"
+        forceConnectionTimeZoneToSession: "true"
+
+mybatis-plus:
+  mapper-locations: "classpath*:/mapper/**/*.xml"
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: ASSIGN_ID
+      logic-delete-field: delFlag
+      logic-delete-value: 2
+      logic-not-delete-value: 0
+    sequence:
+      datacenter-id: "${J_AUTH_DATACENTER_ID:0}"
+      worker-id: "${J_AUTH_WORKER_ID:1}"
