@@ -64,7 +64,7 @@ public class JwtServiceImpl implements JwtService {
             throw new MalformedJwtException("JWT must contain jti, sub, iat, and exp with a positive lifetime");
         }
 
-        return new TokenContext(tokenId, subject, issuedAt.getTime(), expiresAt.getTime(), null);
+        return new TokenContext(tokenId, subject, issuedAt.getTime(), expiresAt.getTime(), null,null);
     }
 
 }

@@ -1,5 +1,6 @@
 package com.jlshare.auth.infra.token.bean;
 
+import com.jlshare.auth.rbac.vo.UserAllRoleAndPermission;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.Set;
@@ -22,14 +23,17 @@ public class TokenContext {
     @Schema(description = "当前身份已启用的角色编码集合")
     private  Set<String> roles;
 
-    public TokenContext(String tokenId, String subject, long issuedAt, long expiresAt, Set<String> roles) {
+    @Schema(description = "当前身份已启用的权限编码集合")
+    private Set<String> perms;
+
+    public TokenContext(String tokenId, String subject, long issuedAt, long expiresAt, Set<String> roles, Set<String> perms) {
         this.tokenId = tokenId;
         this.subject = subject;
         this.issuedAt = issuedAt;
         this.expiresAt = expiresAt;
-        this.roles = roles;
+        setRoles(roles);
+        setPerms(perms);
     }
-
 
     public String getTokenId() {
         return tokenId;
@@ -68,6 +72,19 @@ public class TokenContext {
     }
 
     public void setRoles(Set<String> roles) {
-        this.roles = roles;
+        this.roles = roles == null ? Set.of() : roles;
+    }
+
+    public Set<String> getPerms() {
+        return perms;
+    }
+
+    public void setPerms(Set<String> perms) {
+        this.perms = perms == null ? Set.of() : perms;
+    }
+
+    public void putRoleAndPerm(UserAllRoleAndPermission userAuthorities) {
+        setRoles(userAuthorities.getActiveRoles());
+        setPerms(userAuthorities.getActivePermissions());
     }
 }
