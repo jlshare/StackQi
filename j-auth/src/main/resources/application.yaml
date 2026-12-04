@@ -8,7 +8,7 @@ server:
 spring:
   config:
     import: "classpath:auth.yaml"
-  datasource:
+  datasource: 
     url: "${J_AUTH_DB_URL:jdbc:mysql://192.168.75.130:3306/my-app?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true}"
     username: "j-auth"
     password: "1qaz@WSX"
@@ -17,6 +17,24 @@ spring:
       data-source-properties:
         connectionTimeZone: "Asia/Shanghai"
         forceConnectionTimeZoneToSession: "true"
+  data:
+    redis:
+      client-type: lettuce
+      host: "${J_AUTH_REDIS_HOST:192.168.75.130}"
+      port: "${J_AUTH_REDIS_PORT:6379}"
+      database: "${J_AUTH_REDIS_DATABASE:0}"
+      username: "${J_AUTH_REDIS_USERNAME:j-auth}"
+      password: "${J_AUTH_REDIS_PASSWORD:1qaz@WSX}"
+      connect-timeout: 2s
+      timeout: 2s
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 8
+          max-idle: 8
+          min-idle: 2
+          max-wait: 1s
+          time-between-eviction-runs: 30s
 
 mybatis-plus:
   mapper-locations: "classpath*:/mapper/**/*.xml"

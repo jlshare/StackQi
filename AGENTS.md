@@ -14,4 +14,4 @@
 <dependencyManagement> 此标签只是管理版本，非真实引入依赖。
 
 子pom(子模块)需要引入HTTP服务，需要单独引入 ‘spring-boot-web'
-子pom(子模块)需要引入redis服务，需要单独引入 'spring-data-redis'
+子模块需要 Redis 时，在子 POM 中显式引入 `spring-boot-starter-data-redis`。
