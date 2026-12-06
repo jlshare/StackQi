@@ -9,3 +9,7 @@ auth:
   refresh-token:
     idle-timeout: 7d
     max-session-lifetime: 30d
+
+
+  session:
+    policy:SingleSessionPolicy

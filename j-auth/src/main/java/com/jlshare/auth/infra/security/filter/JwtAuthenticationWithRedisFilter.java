@@ -11,10 +11,18 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.security.Security;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 public class JwtAuthenticationWithRedisFilter extends OncePerRequestFilter {
@@ -59,7 +67,27 @@ public class JwtAuthenticationWithRedisFilter extends OncePerRequestFilter {
             return;
         }
 
-        context.putRoleAndPerm(userAuthorities);
+
+        List<GrantedAuthority> authorities = new ArrayList<>();
+        for (String role : context.getRoles()) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+        }
+
+        for (String permission : context.getPerms()) {
+            authorities.add(new SimpleGrantedAuthority(permission));
+        }
+
+        Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
+                context,    // principal，当前用户的 TokenContext
+                null,       // credentials，JWT 已经验证完毕
+                authorities
+        );
+
+
+
+        SecurityContext sc = SecurityContextHolder.createEmptyContext();
+        sc.setAuthentication(authentication);
+        SecurityContextHolder.setContext(sc);
 
 
         filterChain.doFilter(request,response);
