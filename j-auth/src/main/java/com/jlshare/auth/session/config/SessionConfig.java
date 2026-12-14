@@ -2,7 +2,6 @@ package com.jlshare.auth.session.config;
 
 import com.jlshare.auth.session.service.LoginSessionService;
 import com.jlshare.auth.session.service.impl.SingleSessionPolicy;
-import com.jlshare.auth.session.util.SessionManageRedisUtil;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

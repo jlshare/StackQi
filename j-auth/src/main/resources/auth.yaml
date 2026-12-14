@@ -6,12 +6,8 @@ auth:
     secret-base64: "${AUTH_JWT_SECRET_BASE64:6e5IQEECMgp10j409sku21qucfYTke0O8iD7qDdE/NbmiJHllpzmrKLpu4TlpZXok4k=}"
     clock-skew: 0s
 
-    refresh-token-ttl:
-
-  refresh-token:
-    idle-timeout: 7d
-    max-session-lifetime: 30d
-
+    refresh-token-ttl: 7d
 
   session:
-    policy:SingleSessionPolicy
+    policy: SingleSessionPolicy
+    max-session-lifetime: 30d
