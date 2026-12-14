@@ -14,7 +14,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
-import java.util.UUID;
 
 public class JwtServiceImpl implements JwtService {
 
@@ -33,21 +32,23 @@ public class JwtServiceImpl implements JwtService {
     }
 
     @Override
-    public String issueAccessToken(String subject) {
-        return issue(subject, ACCESS, jwtTokenConfig.getAccessTokenTtl());
+    public String issueAccessToken(String subject, String tokenId) {
+        return issue(subject, tokenId, ACCESS, jwtTokenConfig.getAccessTokenTtl());
     }
 
     @Override
-    public String issueRefreshToken(String subject) {
-        return issue(subject, REFRESH, jwtTokenConfig.getRefreshTokenTtl());
+    public String issueRefreshToken(String subject, String tokenId) {
+        return issue(subject, tokenId, REFRESH, jwtTokenConfig.getRefreshTokenTtl());
     }
 
-    private String issue(String subject, String tokenType, Duration ttl) {
+    private String issue(String subject, String tokenId, String tokenType, Duration ttl) {
         if (subject == null || subject.isBlank()) {
             throw new IllegalArgumentException("subject must not be blank");
         }
+        if (tokenId == null || tokenId.isBlank()) {
+            throw new IllegalArgumentException("tokenId must not be blank");
+        }
 
-        String tokenId = UUID.randomUUID().toString();
         Instant issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         Instant expiresAt = issuedAt.plusSeconds(ttl.getSeconds());
 

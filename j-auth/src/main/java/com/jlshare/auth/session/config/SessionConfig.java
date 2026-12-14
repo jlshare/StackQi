@@ -1,5 +1,6 @@
 package com.jlshare.auth.session.config;
 
+import com.jlshare.auth.infra.token.service.JwtService;
 import com.jlshare.auth.session.service.LoginSessionService;
 import com.jlshare.auth.session.service.impl.SingleSessionPolicy;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -22,10 +23,10 @@ public class SessionConfig {
     }
 
     @Bean
-    public LoginSessionService loginSessionService(){
+    public LoginSessionService loginSessionService(JwtService jwtService){
 
 
-        return new SingleSessionPolicy(stringRedisTemplate);
+        return new SingleSessionPolicy(stringRedisTemplate,jwtService);
 
 
     }

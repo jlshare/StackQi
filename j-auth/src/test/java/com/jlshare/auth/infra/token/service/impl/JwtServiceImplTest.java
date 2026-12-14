@@ -28,8 +28,6 @@ import java.util.Date;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class JwtServiceImplTest {
@@ -62,15 +60,13 @@ class JwtServiceImplTest {
 
     @Test
     void issueCreatesSignedTokensWithSeparateTypesAndLifetimes() {
-        String access = jwtService.issueAccessToken(SUBJECT);
-        String refresh = jwtService.issueRefreshToken(SUBJECT);
-        assertSignedClaims(access, "access", TOKEN_TTL);
-        assertSignedClaims(refresh, "refresh", REFRESH_TTL);
-        assertNotEquals(jwtService.verifyAccessToken(access).getTokenId(),
-                jwtService.verifyRefreshToken(refresh).getTokenId());
+        String access = jwtService.issueAccessToken(SUBJECT, "access-001");
+        String refresh = jwtService.issueRefreshToken(SUBJECT, "refresh-001");
+        assertSignedClaims(access, "access-001", "access", TOKEN_TTL);
+        assertSignedClaims(refresh, "refresh-001", "refresh", REFRESH_TTL);
     }
 
-    private void assertSignedClaims(String token, String type, Duration ttl) {
+    private void assertSignedClaims(String token, String tokenId, String type, Duration ttl) {
         Jws<Claims> signed = Jwts.parser()
                 .verifyWith(signingKey)
                 .build()
@@ -81,21 +77,29 @@ class JwtServiceImplTest {
         assertEquals(ISSUER, claims.getIssuer());
         assertEquals(Set.of(AUDIENCE), claims.getAudience());
         assertEquals(SUBJECT, claims.getSubject());
-        assertFalse(claims.getId().isBlank());
+        assertEquals(tokenId, claims.getId());
         assertEquals(type, claims.get("token_type"));
         assertEquals(ttl.toMillis(), claims.getExpiration().getTime() - claims.getIssuedAt().getTime());
     }
 
     @Test
     void issueRejectsBlankSubject() {
-        assertThrows(IllegalArgumentException.class, () -> jwtService.issueAccessToken(" "));
-        assertThrows(IllegalArgumentException.class, () -> jwtService.issueRefreshToken(" "));
+        assertThrows(IllegalArgumentException.class, () -> jwtService.issueAccessToken(" ", TOKEN_ID));
+        assertThrows(IllegalArgumentException.class, () -> jwtService.issueRefreshToken(" ", TOKEN_ID));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void issueRejectsMissingOrBlankTokenId(String tokenId) {
+        assertThrows(IllegalArgumentException.class, () -> jwtService.issueAccessToken(SUBJECT, tokenId));
+        assertThrows(IllegalArgumentException.class, () -> jwtService.issueRefreshToken(SUBJECT, tokenId));
     }
 
     @Test
     void accessAndRefreshTokensCannotBeExchanged() {
-        String access = jwtService.issueAccessToken(SUBJECT);
-        String refresh = jwtService.issueRefreshToken(SUBJECT);
+        String access = jwtService.issueAccessToken(SUBJECT, "access-001");
+        String refresh = jwtService.issueRefreshToken(SUBJECT, "refresh-001");
         assertThrows(UnsupportedJwtException.class, () -> jwtService.verifyAccessToken(refresh));
         assertThrows(UnsupportedJwtException.class, () -> jwtService.verifyRefreshToken(access));
     }

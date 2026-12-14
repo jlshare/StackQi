@@ -32,12 +32,12 @@
 
 ## 签发和校验
 
-业务模块只需注入 `JwtService`。服务从 `JwtTokenConfig` 读取对应的有效期，为每枚令牌生成独立的 `jti`，并将用途写入签名保护的 `token_type` 声明。
+业务模块只需注入 `JwtService`。会话服务为每枚令牌生成唯一的 `tokenId`，签发时将它和用户标识 `subject` 一起传入。`JwtService` 将两者分别写入 `jti` 和 `sub`，从 `JwtTokenConfig` 读取有效期，并将用途写入 `token_type`。验签后可用 `TokenContext.getTokenId()` 取回签发时传入的 ID，供会话校验使用。
 
 | 用途 | 签发 | 校验 | `token_type` |
 | --- | --- | --- | --- |
-| 访问业务接口 | `issueAccessToken(subject)` | `verifyAccessToken(token)` | `access` |
-| 刷新会话 | `issueRefreshToken(subject)` | `verifyRefreshToken(token)` | `refresh` |
+| 访问业务接口 | `issueAccessToken(subject, accessTokenId)` | `verifyAccessToken(token)` | `access` |
+| 刷新会话 | `issueRefreshToken(subject, refreshTokenId)` | `verifyRefreshToken(token)` | `refresh` |
 
 两种令牌共用 `AuthConfig` 装配的签名密钥和验签器。`token_type` 为必填声明。验签通过后，如果用途缺失、未知或与校验入口不匹配，服务会抛出 `UnsupportedJwtException`。 [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java) · [JwtServiceImpl.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/service/impl/JwtServiceImpl.java)
 

@@ -43,9 +43,13 @@ class JwtServiceContextTest {
 
     @Test
     void springWiresServiceWithConfiguredTokenLifetime() {
-        TokenContext access = jwtService.verifyAccessToken(jwtService.issueAccessToken("user-001"));
-        TokenContext refresh = jwtService.verifyRefreshToken(jwtService.issueRefreshToken("user-001"));
+        String accessToken = jwtService.issueAccessToken("user-001", "access-001");
+        String refreshToken = jwtService.issueRefreshToken("user-001", "refresh-001");
+        TokenContext access = jwtService.verifyAccessToken(accessToken);
+        TokenContext refresh = jwtService.verifyRefreshToken(refreshToken);
 
+        assertEquals("access-001", access.getTokenId());
+        assertEquals("refresh-001", refresh.getTokenId());
         assertEquals("user-001", access.getSubject());
         assertEquals("user-001", refresh.getSubject());
         assertEquals(jwtTokenConfig.getAccessTokenTtl().toSeconds() * 1_000L,
@@ -60,7 +64,7 @@ class JwtServiceContextTest {
         FilterChain chain = mock(FilterChain.class);
         var filter = new JwtAuthenticationWithRedisFilter(new ObjectMapper(), jwtService, users);
         var request = new MockHttpServletRequest();
-        request.addHeader("Authorization", "Bearer " + jwtService.issueRefreshToken("1001"));
+        request.addHeader("Authorization", "Bearer " + jwtService.issueRefreshToken("1001", "refresh-001"));
         var response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, chain);
