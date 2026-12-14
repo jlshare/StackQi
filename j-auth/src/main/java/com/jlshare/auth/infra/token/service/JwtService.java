@@ -4,19 +4,15 @@ import com.jlshare.auth.infra.token.bean.TokenContext;
 
 public interface JwtService {
 
-    /**
-     * 签发JWT-token
-     * @param subject 主题，用户id
-     * @return JWT-token
-     */
-    String issue(String subject);
+    /** 为指定用户签发访问令牌，供业务接口鉴权。 */
+    String issueAccessToken(String subject);
 
-    /**
-     * 验签，防篡改，校验签发者、受众、过期
-     * @param jwtToken  JWT-token
-     * @return 上下文，用于后续逻辑
-     */
-    TokenContext verify(String jwtToken);
+    /** 为指定用户签发刷新令牌，供会话续签使用。 */
+    String issueRefreshToken(String subject);
 
+    /** 校验访问令牌的签名、签发者、受众、有效期和用途。 */
+    TokenContext verifyAccessToken(String accessToken);
 
+    /** 校验刷新令牌，返回续签所需的用户标识和令牌信息。 */
+    TokenContext verifyRefreshToken(String refreshToken);
 }

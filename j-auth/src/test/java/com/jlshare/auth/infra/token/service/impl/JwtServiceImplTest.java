@@ -1,6 +1,5 @@
 package com.jlshare.auth.infra.token.service.impl;
 
-import ch.qos.logback.classic.spi.EventArgUtil;
 import com.jlshare.auth.infra.token.bean.TokenContext;
 import com.jlshare.auth.infra.token.config.AuthConfig;
 import com.jlshare.auth.infra.token.config.JwtTokenConfig;
@@ -10,9 +9,13 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +29,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class JwtServiceImplTest {
@@ -35,6 +39,7 @@ class JwtServiceImplTest {
     private static final String SUBJECT = "user-001";
     private static final String TOKEN_ID = "test-token-id";
     private static final Duration TOKEN_TTL = Duration.ofMinutes(15);
+    private static final Duration REFRESH_TTL = Duration.ofDays(3);
 
     private SecretKey signingKey;
     private JwtService jwtService;
@@ -48,6 +53,7 @@ class JwtServiceImplTest {
         config.setIssuer(ISSUER);
         config.setAudience(AUDIENCE);
         config.setAccessTokenTtl(TOKEN_TTL);
+        config.setRefreshTokenTtl(REFRESH_TTL);
         config.validate();
 
         AuthConfig authConfig = new AuthConfig(config, secretBase64);
@@ -55,11 +61,16 @@ class JwtServiceImplTest {
     }
 
     @Test
-    void issueCreatesSignedTokenWithConfiguredClaims() {
-        String token = jwtService.issue(SUBJECT);
+    void issueCreatesSignedTokensWithSeparateTypesAndLifetimes() {
+        String access = jwtService.issueAccessToken(SUBJECT);
+        String refresh = jwtService.issueRefreshToken(SUBJECT);
+        assertSignedClaims(access, "access", TOKEN_TTL);
+        assertSignedClaims(refresh, "refresh", REFRESH_TTL);
+        assertNotEquals(jwtService.verifyAccessToken(access).getTokenId(),
+                jwtService.verifyRefreshToken(refresh).getTokenId());
+    }
 
-        System.out.println(token);
-
+    private void assertSignedClaims(String token, String type, Duration ttl) {
         Jws<Claims> signed = Jwts.parser()
                 .verifyWith(signingKey)
                 .build()
@@ -71,21 +82,53 @@ class JwtServiceImplTest {
         assertEquals(Set.of(AUDIENCE), claims.getAudience());
         assertEquals(SUBJECT, claims.getSubject());
         assertFalse(claims.getId().isBlank());
-        assertEquals(TOKEN_TTL.toMillis(), claims.getExpiration().getTime() - claims.getIssuedAt().getTime());
+        assertEquals(type, claims.get("token_type"));
+        assertEquals(ttl.toMillis(), claims.getExpiration().getTime() - claims.getIssuedAt().getTime());
     }
 
     @Test
     void issueRejectsBlankSubject() {
-        assertThrows(IllegalArgumentException.class, () -> jwtService.issue(" "));
+        assertThrows(IllegalArgumentException.class, () -> jwtService.issueAccessToken(" "));
+        assertThrows(IllegalArgumentException.class, () -> jwtService.issueRefreshToken(" "));
     }
 
     @Test
-    void verifyReturnsClaimsFromSignedToken() {
+    void accessAndRefreshTokensCannotBeExchanged() {
+        String access = jwtService.issueAccessToken(SUBJECT);
+        String refresh = jwtService.issueRefreshToken(SUBJECT);
+        assertThrows(UnsupportedJwtException.class, () -> jwtService.verifyAccessToken(refresh));
+        assertThrows(UnsupportedJwtException.class, () -> jwtService.verifyRefreshToken(access));
+    }
+
+    @Test
+    void rejectsMissingOrSubsecondRefreshLifetime() {
+        JwtTokenConfig config = new JwtTokenConfig();
+        config.setIssuer(ISSUER);
+        config.setAudience(AUDIENCE);
+        config.setAccessTokenTtl(TOKEN_TTL);
+        assertThrows(IllegalStateException.class, config::validate);
+        config.setRefreshTokenTtl(Duration.ofMillis(999));
+        assertThrows(IllegalStateException.class, config::validate);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"unknown"})
+    void bothVerifiersRejectMissingOrUnknownType(String type) {
+        Instant now = Instant.now();
+        String token = signToken(signingKey, now, now.plus(TOKEN_TTL), type);
+
+        assertThrows(UnsupportedJwtException.class, () -> jwtService.verifyAccessToken(token));
+        assertThrows(UnsupportedJwtException.class, () -> jwtService.verifyRefreshToken(token));
+    }
+
+    @Test
+    void verifyAccessTokenReturnsSignedClaims() {
         Instant issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         Instant expiresAt = issuedAt.plus(TOKEN_TTL);
-        String token = signToken(signingKey, issuedAt, expiresAt);
+        String token = signToken(signingKey, issuedAt, expiresAt, "access");
 
-        TokenContext context = jwtService.verify(token);
+        TokenContext context = jwtService.verifyAccessToken(token);
 
         assertEquals(TOKEN_ID, context.getTokenId());
         assertEquals(SUBJECT, context.getSubject());
@@ -96,30 +139,34 @@ class JwtServiceImplTest {
     @Test
     void verifyRejectsExpiredToken() {
         Instant now = Instant.now();
-        String token = signToken(signingKey, now.minusSeconds(120), now.minusSeconds(60));
+        String token = signToken(signingKey, now.minusSeconds(120), now.minusSeconds(60), "access");
 
-        assertThrows(ExpiredJwtException.class, () -> jwtService.verify(token));
+        assertThrows(ExpiredJwtException.class, () -> jwtService.verifyAccessToken(token));
+        assertThrows(ExpiredJwtException.class, () -> jwtService.verifyRefreshToken(token));
     }
 
     @Test
     void verifyRejectsTokenSignedWithAnotherKey() {
         SecretKey differentKey = Jwts.SIG.HS256.key().build();
         Instant issuedAt = Instant.now();
-        String token = signToken(differentKey, issuedAt, issuedAt.plus(TOKEN_TTL));
+        String token = signToken(differentKey, issuedAt, issuedAt.plus(TOKEN_TTL), "access");
 
-        assertThrows(SignatureException.class, () -> jwtService.verify(token));
+        assertThrows(SignatureException.class, () -> jwtService.verifyAccessToken(token));
+        assertThrows(SignatureException.class, () -> jwtService.verifyRefreshToken(token));
     }
 
     @Test
     void verifyRejectsMalformedToken() {
-        assertThrows(MalformedJwtException.class, () -> jwtService.verify("not-a-jwt"));
+        assertThrows(MalformedJwtException.class, () -> jwtService.verifyAccessToken("not-a-jwt"));
+        assertThrows(MalformedJwtException.class, () -> jwtService.verifyRefreshToken("not-a-jwt"));
     }
 
-    private String signToken(SecretKey key, Instant issuedAt, Instant expiresAt) {
+    private String signToken(SecretKey key, Instant issuedAt, Instant expiresAt, String type) {
         return Jwts.builder()
                 .issuer(ISSUER)
                 .audience().add(AUDIENCE).and()
                 .subject(SUBJECT)
+                .claim("token_type", type)
                 .id(TOKEN_ID)
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt))

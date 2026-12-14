@@ -11,12 +11,16 @@ public class JwtTokenConfig {
     private String issuer;
     private String audience;
     private Duration accessTokenTtl;
+    private Duration refreshTokenTtl;
     private Duration clockSkew = Duration.ZERO;
 
     @PostConstruct
     public void validate() {
         if (accessTokenTtl == null || accessTokenTtl.getSeconds() < 1) {
             throw new IllegalStateException("auth.jwt.access-token-ttl must be at least one second");
+        }
+        if (refreshTokenTtl == null || refreshTokenTtl.getSeconds() < 1) {
+            throw new IllegalStateException("auth.jwt.refresh-token-ttl must be at least one second");
         }
         if (clockSkew == null || clockSkew.isNegative()) {
             throw new IllegalStateException("auth.jwt.clock-skew must be zero or positive");
@@ -56,6 +60,14 @@ public class JwtTokenConfig {
 
     public void setAccessTokenTtl(Duration accessTokenTtl) {
         this.accessTokenTtl = accessTokenTtl;
+    }
+
+    public Duration getRefreshTokenTtl() {
+        return refreshTokenTtl;
+    }
+
+    public void setRefreshTokenTtl(Duration refreshTokenTtl) {
+        this.refreshTokenTtl = refreshTokenTtl;
     }
 
     public Duration getClockSkew() {

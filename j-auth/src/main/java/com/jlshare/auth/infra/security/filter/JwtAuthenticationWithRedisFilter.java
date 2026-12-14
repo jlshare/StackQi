@@ -50,7 +50,7 @@ public class JwtAuthenticationWithRedisFilter extends OncePerRequestFilter {
         TokenContext context;
         Long userId;
         try {
-            context = jwtService.verify(jwtToken);
+            context = jwtService.verifyAccessToken(jwtToken);
             userId = Long.valueOf(context.getSubject());
         } catch (ExpiredJwtException e) {
             writeErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "登录过期，请重新登录");

@@ -1,19 +1,28 @@
 package com.jlshare.auth.infra.token.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jlshare.auth.infra.security.filter.JwtAuthenticationWithRedisFilter;
 import com.jlshare.auth.infra.token.bean.TokenContext;
 import com.jlshare.auth.infra.token.config.AuthConfig;
 import com.jlshare.auth.infra.token.config.JwtTokenConfig;
 import com.jlshare.auth.infra.token.service.JwtService;
+import com.jlshare.auth.rbac.service.ISysUserService;
 import io.jsonwebtoken.Jwts;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest(classes = AuthConfig.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class JwtServiceContextTest {
@@ -27,26 +36,36 @@ class JwtServiceContextTest {
     @Autowired
     private JwtTokenConfig jwtTokenConfig;
 
-    //@DynamicPropertySource
+    @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
         registry.add("auth.jwt.secret-base64", () -> TEST_KEY);
     }
 
     @Test
     void springWiresServiceWithConfiguredTokenLifetime() {
-        String token = jwtService.issue("user-001");
-        TokenContext context = jwtService.verify(token);
+        TokenContext access = jwtService.verifyAccessToken(jwtService.issueAccessToken("user-001"));
+        TokenContext refresh = jwtService.verifyRefreshToken(jwtService.issueRefreshToken("user-001"));
 
-        System.out.println(token);
+        assertEquals("user-001", access.getSubject());
+        assertEquals("user-001", refresh.getSubject());
+        assertEquals(jwtTokenConfig.getAccessTokenTtl().toSeconds() * 1_000L,
+                access.getExpiresAt() - access.getIssuedAt());
+        assertEquals(jwtTokenConfig.getRefreshTokenTtl().toSeconds() * 1_000L,
+                refresh.getExpiresAt() - refresh.getIssuedAt());
+    }
 
-        System.out.println(context.getExpiresAt());
-        System.out.println(context.getIssuedAt());
-        System.out.println(context.getExpiresAt() - context.getIssuedAt());
+    @Test
+    void authenticationFilterRejectsRefreshTokenBeforeLookingUpUser() throws Exception {
+        ISysUserService users = mock(ISysUserService.class);
+        FilterChain chain = mock(FilterChain.class);
+        var filter = new JwtAuthenticationWithRedisFilter(new ObjectMapper(), jwtService, users);
+        var request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + jwtService.issueRefreshToken("1001"));
+        var response = new MockHttpServletResponse();
 
+        filter.doFilter(request, response, chain);
 
-        assertEquals("user-001", context.getSubject());
-        assertEquals(jwtTokenConfig.getAccessTokenTtl().getSeconds() * 1_000L,
-                context.getExpiresAt() - context.getIssuedAt());
-
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
+        verifyNoInteractions(users, chain);
     }
 }

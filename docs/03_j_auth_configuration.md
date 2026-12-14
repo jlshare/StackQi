@@ -1,6 +1,6 @@
 # j-auth 配置项说明
 
-`j-auth` 使用 `application.yaml` 配置 HTTP 服务并加载 `auth.yaml`。`auth.yaml` 中的 `auth.jwt` 管理 Access Token 的签发和校验参数，`auth.refresh-token` 定义刷新会话的时限。 [application.yaml](../j-auth/src/main/resources/application.yaml) · [auth.yaml](../j-auth/src/main/resources/auth.yaml)
+`j-auth` 使用 `application.yaml` 配置 HTTP 服务并加载 `auth.yaml`。`auth.jwt` 管理访问令牌和刷新令牌的签发与校验，`auth.session` 配置登录会话策略。 [application.yaml](../j-auth/src/main/resources/application.yaml) · [auth.yaml](../j-auth/src/main/resources/auth.yaml)
 
 ## `application.yaml`
 
@@ -11,13 +11,14 @@
 
 加载、注册和绑定的过程见 [第 02 篇 Spring Boot 配置说明](02_spring_boot_configuration.md)。
 
-## `auth.yaml` 中的 Access Token 配置
+## `auth.yaml` 中的 JWT 配置
 
 | 配置项 | 当前值 | 作用 |
 | --- | --- | --- |
 | `auth.jwt.issuer` | `com.jlshare` | 签发者标识。签发时写入 JWT 的 `iss`，接收方用同一个约定值检查令牌是谁签发的。 |
 | `auth.jwt.audience` | `jlpro-api` | 接收者标识。签发时写入 JWT 的 `aud`，接收令牌的 API 检查其中是否包含自己约定的标识。 |
 | `auth.jwt.access-token-ttl` | `15m` | Access Token 从签发起有效 15 分钟。签发时用它计算 `exp`，配置值至少为 1 秒。JWT 时间戳按秒写入。 |
+| `auth.jwt.refresh-token-ttl` | `7d` | Refresh Token 从签发起有效 7 天。配置值至少为 1 秒。 |
 | `auth.jwt.secret-base64` | `${AUTH_JWT_SECRET_BASE64:}` | 使用 Base64 文本保存 HS256 的签名密钥，由同一把密钥完成签发与验签。配置值来自环境变量。 |
 | `auth.jwt.clock-skew` | `0s` | 校验 JWT 时间时允许的时钟容差。当前值为零。在多台机器之间设置正数时，校验会对过期时间 `exp` 和生效时间 `nbf`（如有）留出对应的容差。 |
 
@@ -29,13 +30,15 @@
 
 占位符末尾的 `:` 表示环境变量缺失时使用空字符串，随后启动校验会报错。Base64 文本可还原出完整密钥，部署时应作为敏感配置保存。 [Spring Boot 配置占位符文档](https://docs.spring.io/spring-boot/3.5/reference/features/external-config.html#features.external-config.files.property-placeholders) · [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java)
 
-## `auth.yaml` 中的刷新会话配置
+## 签发和校验
 
-| 配置项 | 当前值 | 作用 |
-| --- | --- | --- |
-| `auth.refresh-token.idle-timeout` | `7d` | 刷新会话的空闲时限。首次登录或每次成功续签后重新计算。连续 7 天没有成功续签，就需要重新登录。 |
-| `auth.refresh-token.max-session-lifetime` | `30d` | 刷新会话的最长存续时间。从首次登录开始计算。续签可以更新空闲截止时间，会话的最长截止时间仍以首次登录为起点。 |
+业务模块只需注入 `JwtService`。服务从 `JwtTokenConfig` 读取对应的有效期，为每枚令牌生成独立的 `jti`，并将用途写入签名保护的 `token_type` 声明。
 
-续签时，新的 Refresh Token 到期时间取「本次续签时间 + `7d`」和「首次登录时间 + `30d`」中的较早值。例如，登录满 29 天时成功续签，新的 Refresh Token 最多还能用 1 天。
+| 用途 | 签发 | 校验 | `token_type` |
+| --- | --- | --- | --- |
+| 访问业务接口 | `issueAccessToken(subject)` | `verifyAccessToken(token)` | `access` |
+| 刷新会话 | `issueRefreshToken(subject)` | `verifyRefreshToken(token)` | `refresh` |
 
-`AuthConfig` 注册 `JwtService` 和 `JwtParser`，签名密钥保存在私有字段中。验签器和服务通过构造时拿到的密钥处理 Access Token。刷新会话的两个时限由后续续签服务读取和执行。 [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java) · [JwtServiceImpl.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/service/impl/JwtServiceImpl.java)
+两种令牌共用 `AuthConfig` 装配的签名密钥和验签器。`token_type` 为必填声明。验签通过后，如果用途缺失、未知或与校验入口不匹配，服务会抛出 `UnsupportedJwtException`。 [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java) · [JwtServiceImpl.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/service/impl/JwtServiceImpl.java)
+
+`auth.session.max-session-lifetime` 配置为 `30d`，表示从首次登录开始计算的会话上限。该上限需要由会话服务在续签时执行，目前 `JwtService` 只计算单枚令牌的有效期。
