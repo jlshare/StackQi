@@ -7,24 +7,26 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 @Configuration
 @EnableConfigurationProperties(SessionProperties.class)
 public class SessionConfig {
 
     private final SessionProperties sessionProperties;
-    private final SessionManageRedisUtil sessionManageRedisUtil;
+    private final StringRedisTemplate stringRedisTemplate;
 
-    public SessionConfig(SessionProperties sessionProperties, SessionManageRedisUtil sessionManageRedisUtil) {
+
+    public SessionConfig(SessionProperties sessionProperties, StringRedisTemplate stringRedisTemplate) {
         this.sessionProperties = sessionProperties;
-        this.sessionManageRedisUtil = sessionManageRedisUtil;
+        this.stringRedisTemplate = stringRedisTemplate;
     }
 
     @Bean
     public LoginSessionService loginSessionService(){
 
 
-        return new SingleSessionPolicy(sessionManageRedisUtil);
+        return new SingleSessionPolicy(stringRedisTemplate);
 
 
     }

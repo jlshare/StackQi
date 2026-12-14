@@ -1,5 +1,7 @@
 package com.jlshare.auth.session.service;
 
+import com.jlshare.auth.session.bean.SessionBean;
+
 public interface LoginSessionService {
 
 
@@ -9,10 +11,13 @@ public interface LoginSessionService {
      */
     String getLoginPolicy();
 
+    String getSimpleLoginPolicyName();
+
+
     /**
      * 为成功登录的会话创建会话并进行管理
      */
-    void createLoginSession();
+    SessionBean createLoginSession(Long userId);
 
     /**
      * 移除某次会话
