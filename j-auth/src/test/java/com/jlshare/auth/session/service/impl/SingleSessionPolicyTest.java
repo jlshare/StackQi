@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 class SingleSessionPolicyTest {
 
     private static final String KEY = "user:login:1001";
-    private static final String FIELD = "SingleSessionPolicy";
+    private static final String FIELD = "SSP";
     private static final String SESSION = """
             {"sessionId":"S001","accessId":"A001","refreshId":"R001","deviceType":"PC"}
             """;

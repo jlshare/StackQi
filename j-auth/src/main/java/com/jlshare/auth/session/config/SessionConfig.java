@@ -14,24 +14,11 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @EnableConfigurationProperties(SessionProperties.class)
 public class SessionConfig {
 
-    private final SessionProperties sessionProperties;
-    private final StringRedisTemplate stringRedisTemplate;
-
-
-    public SessionConfig(SessionProperties sessionProperties, StringRedisTemplate stringRedisTemplate) {
-        this.sessionProperties = sessionProperties;
-        this.stringRedisTemplate = stringRedisTemplate;
-    }
-
     @Bean
-    public LoginSessionService loginSessionService(JwtService jwtService, JwtTokenConfig jwtTokenConfig,
-                                                   ObjectMapper objectMapper) {
-        return new SingleSessionPolicy(stringRedisTemplate, jwtService, jwtTokenConfig, objectMapper,
+    public LoginSessionService loginSessionService(StringRedisTemplate redis, JwtService jwtService,
+                                                   JwtTokenConfig jwtTokenConfig, ObjectMapper objectMapper,
+                                                   SessionProperties sessionProperties) {
+        return new SingleSessionPolicy(redis, jwtService, jwtTokenConfig, objectMapper,
                 sessionProperties.getMaxSessionLifetime());
     }
-
-
-
-
-
 }

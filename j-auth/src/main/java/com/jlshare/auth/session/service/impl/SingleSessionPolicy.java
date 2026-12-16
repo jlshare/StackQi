@@ -9,26 +9,26 @@ import com.jlshare.auth.session.bean.SessionBean;
 import com.jlshare.auth.session.bean.SessionEnums;
 import com.jlshare.auth.session.bean.SessionManageBean;
 import com.jlshare.auth.session.service.LoginSessionService;
-
-import org.jspecify.annotations.Nullable;
-import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataRetrievalFailureException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+/** 每个用户只保留一个登录会话，所有设备共用同一个 Redis Hash 字段。 */
 public class SingleSessionPolicy implements LoginSessionService {
 
-    private static final String PolicyName = "SingleSessionPolicy";
-    private static final String SimpleLoginPolicyName = "SSP";
+    private static final String POLICY_NAME = "SingleSessionPolicy";
+    private static final String SESSION_FIELD = "SSP";
+    private static final byte[] SESSION_FIELD_BYTES = SESSION_FIELD.getBytes(StandardCharsets.UTF_8);
+    private static final int MAX_LOGOUT_ATTEMPTS = 3;
 
     private final StringRedisTemplate stringRedisTemplate;
     private final JwtService jwtService;
@@ -47,15 +47,16 @@ public class SingleSessionPolicy implements LoginSessionService {
 
     @Override
     public String getLoginPolicy() {
-        return PolicyName;
+        return POLICY_NAME;
     }
 
     @Override
-    public String getSimpleLoginPolicyName() {return SimpleLoginPolicyName;}
+    public String getSimpleLoginPolicyName() {
+        return SESSION_FIELD;
+    }
 
     @Override
     public SessionBean createLoginSession(Long userId, DeviceType deviceType, String deviceId, String deviceName) {
-
         if (userId == null) {
             throw new IllegalArgumentException("userId must not be null");
         }
@@ -84,61 +85,33 @@ public class SingleSessionPolicy implements LoginSessionService {
         session.setLoginTime(issuedAt.toEpochMilli());
 
         byte[] sessionJson = serializeSession(session);
-        byte[] key = (SessionEnums.LoginKey + userId).getBytes(StandardCharsets.UTF_8);
-        byte[] field = getLoginPolicy().getBytes(StandardCharsets.UTF_8);
+        byte[] key = sessionKey(userId).getBytes(StandardCharsets.UTF_8);
         long expiresAt = sessionExpiresAt(session, refreshExpiresAt);
         List<Object> results = stringRedisTemplate.execute((RedisCallback<List<Object>>) connection ->
-                writeSession(connection, key, field, sessionJson, expiresAt));
+                writeSession(connection, key, sessionJson, expiresAt));
         checkWriteResults(results);
 
         return new SessionBean(sessionId, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt);
     }
 
-
     @Override
-    public void removeOneSession(Long userId, String sid) {
+    public void validateOneSession(Long userId, String sid, String accessId) {
+        if (userId == null || sid == null || sid.isBlank() || accessId == null || accessId.isBlank()) {
+            throw new BadCredentialsException("访问令牌缺少会话标识");
+        }
 
-        Long delete = stringRedisTemplate.opsForHash().delete(SessionEnums.LoginKey + userId, getLoginPolicy());
+        // 单会话策略使用固定字段。字段过期或已被删除时，HGET 直接返回 null。
+        String key = sessionKey(userId);
+        String sessionJson = stringRedisTemplate.<String, String>opsForHash().get(key, SESSION_FIELD);
+        SessionManageBean session = parseSession(sessionJson);
 
-        byte[] key = (SessionEnums.LoginKey + userId).getBytes(StandardCharsets.UTF_8);
-        byte[] field = getLoginPolicy().getBytes(StandardCharsets.UTF_8);
-        stringRedisTemplate.execute(new RedisCallback<List<Object>>() {
-            @Override
-            public @Nullable List<Object> doInRedis(RedisConnection connection) throws DataAccessException {
-
-                //执行删除操作之前，要WATCH一下，防止被刷新掉，退出的就不是本次会话了
-
-                connection.watch(key);
-
-                try {
-                    byte[] stored = connection.hashCommands().hGet(key, field);
-
-                    String s = new String(stored, StandardCharsets.UTF_8);
-
-                    SessionManageBean sessionManageBean = readSession(s);
-
-                    if (!sid.equals(sessionManageBean.getSessionId())) {
-                        throw new IllegalArgumentException("会话不一致");
-                    }
-                }catch (RuntimeException ex){
-                    connection.unwatch();
-                    throw new xxxx
-                }
-
-                connection.multi();
-
-                connection.commands().del(key);
-
-                connection.exec();
-
-
-
-            }
-        });
-
-
-
-
+        // 重新登录会替换 sid。续签时 sid 不变，但旧访问令牌的 jti 必须失效。
+        if (!sid.equals(session.getSessionId())) {
+            throw new BadCredentialsException("登录会话已被替换");
+        }
+        if (!accessId.equals(session.getAccessId())) {
+            throw new BadCredentialsException("访问令牌已被替换");
+        }
     }
 
     @Override
@@ -152,28 +125,15 @@ public class SingleSessionPolicy implements LoginSessionService {
             throw new IllegalArgumentException("续签需要两枚独立的新令牌 ID");
         }
 
-        byte[] key = (SessionEnums.LoginKey + userId).getBytes(StandardCharsets.UTF_8);
-        byte[] field = getLoginPolicy().getBytes(StandardCharsets.UTF_8);
+        byte[] key = sessionKey(userId).getBytes(StandardCharsets.UTF_8);
         List<Object> results = stringRedisTemplate.execute((RedisCallback<List<Object>>) connection -> {
             // 先 WATCH 再读。若另一请求先完成登录、续签或退出，本次 EXEC 就不能覆盖它。
             connection.watch(key);
             byte[] updatedJson;
             long expiresAt;
             try {
-                byte[] stored = connection.hashCommands().hGet(key, field);
-                String json = stored == null ? null : new String(stored, StandardCharsets.UTF_8);
-                SessionManageBean session = readSession(json);
-                if (session.getRefreshId() == null || session.getRefreshId().isBlank() || session.getLoginTime() <= 0) {
-                    throw new DataRetrievalFailureException("Redis 会话缺少刷新令牌 ID 或首次登录时间");
-                }
-                if (!sid.equals(session.getSessionId()) || !oldRefreshId.equals(session.getRefreshId())) {
-                    throw new BadCredentialsException("会话已被替换或刷新令牌已使用");
-                }
-                if (newAccessId.equals(session.getAccessId()) || newAccessId.equals(oldRefreshId)
-                        || newRefreshId.equals(session.getAccessId())) {
-                    throw new IllegalArgumentException("续签不能复用旧令牌 ID");
-                }
-
+                SessionManageBean session = parseSession(readSessionJson(connection, key));
+                validateRotation(session, sid, oldRefreshId, newRefreshId, newAccessId);
                 long now = System.currentTimeMillis();
                 expiresAt = sessionExpiresAt(session, newRefreshExpiresAt);
                 if (expiresAt <= now) {
@@ -188,13 +148,94 @@ public class SingleSessionPolicy implements LoginSessionService {
                 cleanupAfterFailure(connection::unwatch, ex);
                 throw ex;
             }
-            return writeSession(connection, key, field, updatedJson, expiresAt);
+            return writeSession(connection, key, updatedJson, expiresAt);
         });
 
         if (results == null || results.isEmpty()) {
             throw new BadCredentialsException("会话已发生变化，本次续签未提交");
         }
         checkWriteResults(results);
+    }
+
+    @Override
+    public void removeOneSession(Long userId, String sid) {
+        if (userId == null || sid == null || sid.isBlank()) {
+            throw new IllegalArgumentException("退出登录需要用户 ID 和会话 ID");
+        }
+
+        byte[] key = sessionKey(userId).getBytes(StandardCharsets.UTF_8);
+        // 续签会保留 sid，重新登录会替换 sid。冲突后必须重新读取并判断，不能直接重发 HDEL。
+        for (int attempt = 0; attempt < MAX_LOGOUT_ATTEMPTS; attempt++) {
+            Boolean completed = stringRedisTemplate.execute((RedisCallback<Boolean>) connection ->
+                    tryRemoveSession(connection, key, sid));
+            if (completed == null) {
+                throw new IllegalStateException("未取得退出登录的执行结果");
+            }
+            if (completed) {
+                return;
+            }
+        }
+        throw new OptimisticLockingFailureException("会话持续发生变化，退出未完成，请重试");
+    }
+
+    private void validateRotation(SessionManageBean session, String sid, String oldRefreshId,
+                                  String newRefreshId, String newAccessId) {
+        if (session.getRefreshId() == null || session.getRefreshId().isBlank() || session.getLoginTime() <= 0) {
+            throw new DataRetrievalFailureException("Redis 会话缺少刷新令牌 ID 或首次登录时间");
+        }
+        if (!sid.equals(session.getSessionId()) || !oldRefreshId.equals(session.getRefreshId())) {
+            throw new BadCredentialsException("会话已被替换或刷新令牌已使用");
+        }
+        if (newAccessId.equals(session.getAccessId()) || newAccessId.equals(oldRefreshId)
+                || newRefreshId.equals(session.getAccessId())) {
+            throw new IllegalArgumentException("续签不能复用旧令牌 ID");
+        }
+    }
+
+    /** 返回 false 仅表示 WATCH 冲突，本次事务没有执行。 */
+    private boolean tryRemoveSession(RedisConnection connection, byte[] key, String sid) {
+        connection.watch(key);
+        boolean matches;
+        try {
+            String json = readSessionJson(connection, key);
+            matches = json != null && sid.equals(parseSession(json).getSessionId());
+        } catch (RuntimeException ex) {
+            cleanupAfterFailure(connection::unwatch, ex);
+            throw ex;
+        }
+
+        // 已退出、已过期或已被另一会话替换，目标 sid 都已不在线。
+        if (!matches) {
+            connection.unwatch();
+            return true;
+        }
+
+        connection.multi();
+        try {
+            connection.hashCommands().hDel(key, SESSION_FIELD_BYTES);
+        } catch (RuntimeException ex) {
+            cleanupAfterFailure(connection::discard, ex);
+            throw ex;
+        }
+
+        List<Object> results = connection.exec();
+        if (results == null || results.isEmpty()) {
+            return false;
+        }
+        // 只入队了一条 HDEL，返回值是删除的字段数。0 表示字段已经不存在。
+        if (!List.of(1L).equals(results) && !List.of(0L).equals(results)) {
+            throw new IllegalStateException("删除登录会话时收到异常的 Redis 返回值");
+        }
+        return true;
+    }
+
+    private String sessionKey(Long userId) {
+        return SessionEnums.LoginKey + userId;
+    }
+
+    private String readSessionJson(RedisConnection connection, byte[] key) {
+        byte[] stored = connection.hashCommands().hGet(key, SESSION_FIELD_BYTES);
+        return stored == null ? null : new String(stored, StandardCharsets.UTF_8);
     }
 
     private long sessionExpiresAt(SessionManageBean session, long refreshExpiresAt) {
@@ -210,7 +251,7 @@ public class SingleSessionPolicy implements LoginSessionService {
         }
     }
 
-    private SessionManageBean readSession(String sessionJson) {
+    private SessionManageBean parseSession(String sessionJson) {
         if (sessionJson == null) {
             throw new BadCredentialsException("登录会话已失效");
         }
@@ -227,13 +268,13 @@ public class SingleSessionPolicy implements LoginSessionService {
         return session;
     }
 
-    private List<Object> writeSession(RedisConnection connection, byte[] key, byte[] field,
+    private List<Object> writeSession(RedisConnection connection, byte[] key,
                                       byte[] sessionJson, long expiresAt) {
         // HSET 覆盖会清除字段的过期时间，必须在同一事务内重新设置。
         connection.multi();
         try {
-            connection.hashCommands().hSet(key, field, sessionJson);
-            connection.hashCommands().hpExpireAt(key, expiresAt, field);
+            connection.hashCommands().hSet(key, SESSION_FIELD_BYTES, sessionJson);
+            connection.hashCommands().hpExpireAt(key, expiresAt, SESSION_FIELD_BYTES);
         } catch (RuntimeException ex) {
             cleanupAfterFailure(connection::discard, ex);
             throw ex;
@@ -257,26 +298,6 @@ public class SingleSessionPolicy implements LoginSessionService {
         if (results == null || results.size() != 2 || !(results.get(0) instanceof Boolean)
                 || !List.of(1L).equals(results.get(1))) {
             throw new IllegalStateException("登录会话写入或过期时间设置失败");
-        }
-    }
-
-    @Override
-    public void validateOneSession(Long userId, String sid, String accessId) {
-        if (userId == null || sid == null || sid.isBlank() || accessId == null || accessId.isBlank()) {
-            throw new BadCredentialsException("访问令牌缺少会话标识");
-        }
-
-        // 单会话策略使用固定字段。字段过期或已被删除时，HGET 直接返回 null。
-        String key = SessionEnums.LoginKey + userId;
-        String sessionJson = stringRedisTemplate.<String, String>opsForHash().get(key, getLoginPolicy());
-        SessionManageBean session = readSession(sessionJson);
-
-        // 重新登录会替换 sid。续签时 sid 不变，但旧访问令牌的 jti 必须失效。
-        if (!sid.equals(session.getSessionId())) {
-            throw new BadCredentialsException("登录会话已被替换");
-        }
-        if (!accessId.equals(session.getAccessId())) {
-            throw new BadCredentialsException("访问令牌已被替换");
         }
     }
 }

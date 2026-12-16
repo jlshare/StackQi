@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
 
 class SingleSessionRefreshTest {
     private static final byte[] KEY = "user:login:1001".getBytes(StandardCharsets.UTF_8);
-    private static final byte[] FIELD = "SingleSessionPolicy".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] FIELD = "SSP".getBytes(StandardCharsets.UTF_8);
     private static final Duration MAX_LIFETIME = Duration.ofDays(30);
 
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
@@ -91,7 +91,7 @@ class SingleSessionRefreshTest {
 
         HashOperations<String, String, String> sessions = mock();
         when(redis.<String, String>opsForHash()).thenReturn(sessions);
-        when(sessions.get("user:login:1001", "SingleSessionPolicy"))
+        when(sessions.get("user:login:1001", "SSP"))
                 .thenReturn(new String(json.getValue(), StandardCharsets.UTF_8));
         assertThrows(BadCredentialsException.class, () -> policy.validateOneSession(1001L, "S001", "A001"));
         assertDoesNotThrow(() -> policy.validateOneSession(1001L, "S001", "A002"));

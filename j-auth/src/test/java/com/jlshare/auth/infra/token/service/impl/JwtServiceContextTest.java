@@ -128,7 +128,9 @@ class JwtServiceContextTest {
         assertEquals(DeviceType.PC, refresh.getDeviceType());
 
         byte[] key = "user:login:1001".getBytes(StandardCharsets.UTF_8);
-        byte[] field = policy.getLoginPolicy().getBytes(StandardCharsets.UTF_8);
+        assertEquals("SingleSessionPolicy", policy.getLoginPolicy());
+        assertEquals("SSP", policy.getSimpleLoginPolicyName());
+        byte[] field = "SSP".getBytes(StandardCharsets.UTF_8);
         ArgumentCaptor<byte[]> json = ArgumentCaptor.forClass(byte[].class);
         verify(connection).multi();
         verify(connection.hashCommands()).hSet(eq(key), eq(field), json.capture());
@@ -172,7 +174,7 @@ class JwtServiceContextTest {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         HashOperations<String, String, String> hash = mock();
         when(redis.<String, String>opsForHash()).thenReturn(hash);
-        when(hash.get("user:login:1001", "SingleSessionPolicy"))
+        when(hash.get("user:login:1001", "SSP"))
                 .thenReturn("{\"sessionId\":\"S001\",\"accessId\":\"A001\"}");
         ObjectMapper mapper = new ObjectMapper();
         var sessions = new SingleSessionPolicy(redis, jwtService, jwtTokenConfig, mapper,
