@@ -26,10 +26,12 @@ public interface LoginSessionService {
     void removeOneSession();
 
     /**
-     * 更新一次会话，会话的id不变，但是内部的细节发生变成
-     * 使用在刷新令牌 和 换access_token 时使用
+     * 上层已验签旧刷新令牌，并为同一 sid 签发了两枚新令牌。
+     * 用旧刷新令牌的 jti 核对当前会话，成功后才可向客户端返回新令牌。
+     * newRefreshExpiresAt 是新刷新令牌的 Unix 毫秒到期时间。
      */
-    void updateOneSession();
+    void updateOneSession(Long userId, String sid, String oldRefreshId,
+                          String newRefreshId, String newAccessId, long newRefreshExpiresAt);
 
     /**
      * 核对已验签的访问令牌。userId、sid、accessId 分别来自 sub、sid、jti。

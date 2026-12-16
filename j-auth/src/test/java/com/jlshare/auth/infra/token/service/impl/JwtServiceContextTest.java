@@ -11,6 +11,7 @@ import com.jlshare.auth.rbac.service.ISysUserService;
 import com.jlshare.auth.rbac.vo.UserAllRoleAndPermission;
 import com.jlshare.auth.session.bean.SessionBean;
 import com.jlshare.auth.session.bean.SessionManageBean;
+import com.jlshare.auth.session.config.SessionProperties;
 import com.jlshare.auth.session.service.LoginSessionService;
 import com.jlshare.auth.session.service.impl.SingleSessionPolicy;
 import io.jsonwebtoken.Jwts;
@@ -52,7 +53,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(classes = AuthConfig.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(classes = {AuthConfig.class, SessionProperties.class}, webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class JwtServiceContextTest {
 
     private static final String TEST_KEY = Base64.getEncoder()
@@ -63,6 +64,9 @@ class JwtServiceContextTest {
 
     @Autowired
     private JwtTokenConfig jwtTokenConfig;
+
+    @Autowired
+    private SessionProperties sessionProperties;
 
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
@@ -103,7 +107,8 @@ class JwtServiceContextTest {
                 .thenReturn(List.of(false, List.of(-2L)));
         ObjectMapper mapper = new ObjectMapper();
         JwtService signingService = spy(jwtService);
-        SingleSessionPolicy policy = new SingleSessionPolicy(redis, signingService, jwtTokenConfig, mapper);
+        SingleSessionPolicy policy = new SingleSessionPolicy(redis, signingService, jwtTokenConfig, mapper,
+                sessionProperties.getMaxSessionLifetime());
 
         long beforeLogin = System.currentTimeMillis();
         SessionBean first = policy.createLoginSession(1001L, DeviceType.PC, "browser-A", "办公室电脑");
@@ -170,7 +175,8 @@ class JwtServiceContextTest {
         when(hash.get("user:login:1001", "SingleSessionPolicy"))
                 .thenReturn("{\"sessionId\":\"S001\",\"accessId\":\"A001\"}");
         ObjectMapper mapper = new ObjectMapper();
-        var sessions = new SingleSessionPolicy(redis, jwtService, jwtTokenConfig, mapper);
+        var sessions = new SingleSessionPolicy(redis, jwtService, jwtTokenConfig, mapper,
+                sessionProperties.getMaxSessionLifetime());
         ISysUserService users = mock(ISysUserService.class);
         when(users.getUserAllRoleAndPermission(1001L)).thenReturn(new UserAllRoleAndPermission());
         FilterChain chain = mock(FilterChain.class);

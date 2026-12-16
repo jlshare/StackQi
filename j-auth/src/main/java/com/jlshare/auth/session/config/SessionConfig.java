@@ -26,7 +26,8 @@ public class SessionConfig {
     @Bean
     public LoginSessionService loginSessionService(JwtService jwtService, JwtTokenConfig jwtTokenConfig,
                                                    ObjectMapper objectMapper) {
-        return new SingleSessionPolicy(stringRedisTemplate, jwtService, jwtTokenConfig, objectMapper);
+        return new SingleSessionPolicy(stringRedisTemplate, jwtService, jwtTokenConfig, objectMapper,
+                sessionProperties.getMaxSessionLifetime());
     }
 
 

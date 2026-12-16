@@ -45,4 +45,6 @@
 
 两种令牌共用 `AuthConfig` 装配的签名密钥和验签器。`token_type` 为必填声明。验签通过后，如果用途缺失、未知或与校验入口不匹配，服务会抛出 `UnsupportedJwtException`。 [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java) · [JwtServiceImpl.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/service/impl/JwtServiceImpl.java)
 
-`auth.session.max-session-lifetime` 配置为 `30d`，表示从首次登录开始计算的会话上限。该上限需要由会话服务在续签时执行，目前 `JwtService` 只计算单枚令牌的有效期。
+`auth.session.max-session-lifetime` 配置为 `30d`，从首次登录开始计算。单会话策略在登录和续签时，取刷新令牌到期时间与会话上限中较早的一个，设置 Redis 字段的到期时间。接近上限时，即使 JWT 本身尚未过期，Redis 会话也可能已失效。
+
+续签时由上层验签旧刷新令牌，为同一个 `sid` 签发两枚新令牌，再调用 `updateOneSession(userId, sid, oldRefreshId, newRefreshId, newAccessId, newRefreshExpiresAt)`。最后一项是新刷新令牌的 Unix 毫秒到期时间。会话策略核对旧 `refreshId`，在同一次 Redis 事务中替换两个 ID 并更新过期时间。只有提交成功才能把两枚新令牌返回客户端。

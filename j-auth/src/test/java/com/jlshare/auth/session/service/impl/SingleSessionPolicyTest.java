@@ -15,6 +15,8 @@ import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 
+import java.time.Duration;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -41,7 +43,8 @@ class SingleSessionPolicyTest {
     @BeforeEach
     void setUp() {
         when(redis.<String, String>opsForHash()).thenReturn(hash);
-        policy = new SingleSessionPolicy(redis, mock(JwtService.class), new JwtTokenConfig(), new ObjectMapper());
+        policy = new SingleSessionPolicy(redis, mock(JwtService.class), new JwtTokenConfig(), new ObjectMapper(),
+                Duration.ofDays(30));
     }
 
     @Test
