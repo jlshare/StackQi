@@ -1,29 +1,44 @@
 package com.jlshare.auth.session.bean;
 
-public class SessionBean {
+/** 登录成功后返回给客户端的会话信息，过期时间为 Unix 毫秒时间戳。 */
+public final class SessionBean {
 
-    private String accessToken;
+    private final String sessionId;
+    private final String accessToken;
+    private final long accessTokenExpiresAt;
+    private final String refreshToken;
+    private final long refreshTokenExpiresAt;
 
-    private String refreshToken;
-
-    public SessionBean(String accessToken, String refreshToken) {
+    public SessionBean(String sessionId, String accessToken, long accessTokenExpiresAt,
+                       String refreshToken, long refreshTokenExpiresAt) {
+        this.sessionId = sessionId;
         this.accessToken = accessToken;
+        this.accessTokenExpiresAt = accessTokenExpiresAt;
         this.refreshToken = refreshToken;
+        this.refreshTokenExpiresAt = refreshTokenExpiresAt;
+    }
+
+    public String getSessionId() {
+        return sessionId;
+    }
+
+    public String getTokenType() {
+        return "Bearer";
     }
 
     public String getAccessToken() {
         return accessToken;
     }
 
-    public void setAccessToken(String accessToken) {
-        this.accessToken = accessToken;
+    public long getAccessTokenExpiresAt() {
+        return accessTokenExpiresAt;
     }
 
     public String getRefreshToken() {
         return refreshToken;
     }
 
-    public void setRefreshToken(String refreshToken) {
-        this.refreshToken = refreshToken;
+    public long getRefreshTokenExpiresAt() {
+        return refreshTokenExpiresAt;
     }
 }

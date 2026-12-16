@@ -14,6 +14,12 @@ public class TokenContext {
     @Schema(description = "稳定身份标识，例如userId")
     private  String subject;
 
+    @Schema(description = "登录会话 ID，对应 JWT 的 sid")
+    private final String sessionId;
+
+    @Schema(description = "登录设备类型，对应 JWT 的 device_type")
+    private final DeviceType deviceType;
+
     @Schema(description = "签发时间，毫秒时间戳")
     private  long issuedAt;
 
@@ -21,18 +27,27 @@ public class TokenContext {
     private  long expiresAt;
 
     @Schema(description = "当前身份已启用的角色编码集合")
-    private  Set<String> roles;
+    private Set<String> roles = Set.of();
 
     @Schema(description = "当前身份已启用的权限编码集合")
-    private Set<String> perms;
+    private Set<String> perms = Set.of();
 
-    public TokenContext(String tokenId, String subject, long issuedAt, long expiresAt, Set<String> roles, Set<String> perms) {
+    public TokenContext(String tokenId, String subject, String sessionId, DeviceType deviceType,
+                        long issuedAt, long expiresAt) {
         this.tokenId = tokenId;
         this.subject = subject;
+        this.sessionId = sessionId;
+        this.deviceType = deviceType;
         this.issuedAt = issuedAt;
         this.expiresAt = expiresAt;
-        setRoles(roles);
-        setPerms(perms);
+    }
+
+    public String getSessionId() {
+        return sessionId;
+    }
+
+    public DeviceType getDeviceType() {
+        return deviceType;
     }
 
     public String getTokenId() {

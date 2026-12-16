@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jlshare.auth.infra.security.filter.JwtAuthenticationWithRedisFilter;
 import com.jlshare.auth.infra.token.service.JwtService;
 import com.jlshare.auth.rbac.service.ISysUserService;
+import com.jlshare.auth.session.service.LoginSessionService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -17,9 +18,10 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper objectMapper,
-                                                   JwtService jwtService, ISysUserService sysUserService) throws Exception {
+                                                   JwtService jwtService, LoginSessionService loginSessionService,
+                                                   ISysUserService sysUserService) throws Exception {
         JwtAuthenticationWithRedisFilter jwtAuthenticationWithRedisFilter =
-                new JwtAuthenticationWithRedisFilter(objectMapper, jwtService, sysUserService);
+                new JwtAuthenticationWithRedisFilter(objectMapper, jwtService, loginSessionService, sysUserService);
 
         //策略
         //关闭CSRF，前后端分离，关闭跨站防护

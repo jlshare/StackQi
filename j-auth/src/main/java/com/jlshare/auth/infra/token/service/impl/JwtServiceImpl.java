@@ -1,5 +1,6 @@
 package com.jlshare.auth.infra.token.service.impl;
 
+import com.jlshare.auth.infra.token.bean.DeviceType;
 import com.jlshare.auth.infra.token.bean.TokenContext;
 import com.jlshare.auth.infra.token.config.JwtTokenConfig;
 import com.jlshare.auth.infra.token.service.JwtService;
@@ -10,14 +11,14 @@ import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
 
 import javax.crypto.SecretKey;
-import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
 public class JwtServiceImpl implements JwtService {
 
     private static final String TOKEN_TYPE = "token_type";
+    private static final String SESSION_ID = "sid";
+    private static final String DEVICE_TYPE = "device_type";
     private static final String ACCESS = "access";
     private static final String REFRESH = "refresh";
 
@@ -32,31 +33,37 @@ public class JwtServiceImpl implements JwtService {
     }
 
     @Override
-    public String issueAccessToken(String subject, String tokenId) {
-        return issue(subject, tokenId, ACCESS, jwtTokenConfig.getAccessTokenTtl());
+    public String issueAccessToken(String subject, String tokenId, String sessionId, DeviceType deviceType, Instant issuedAt) {
+        return issue(subject, tokenId, sessionId, deviceType, ACCESS, issuedAt, jwtTokenConfig.accessTokenExpiresAt(issuedAt));
     }
 
     @Override
-    public String issueRefreshToken(String subject, String tokenId) {
-        return issue(subject, tokenId, REFRESH, jwtTokenConfig.getRefreshTokenTtl());
+    public String issueRefreshToken(String subject, String tokenId, String sessionId, DeviceType deviceType, Instant issuedAt) {
+        return issue(subject, tokenId, sessionId, deviceType, REFRESH, issuedAt, jwtTokenConfig.refreshTokenExpiresAt(issuedAt));
     }
 
-    private String issue(String subject, String tokenId, String tokenType, Duration ttl) {
+    private String issue(String subject, String tokenId, String sessionId, DeviceType deviceType,
+                         String tokenType, Instant issuedAt, Instant expiresAt) {
         if (subject == null || subject.isBlank()) {
             throw new IllegalArgumentException("subject must not be blank");
         }
         if (tokenId == null || tokenId.isBlank()) {
             throw new IllegalArgumentException("tokenId must not be blank");
         }
-
-        Instant issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        Instant expiresAt = issuedAt.plusSeconds(ttl.getSeconds());
+        if (sessionId == null || sessionId.isBlank()) {
+            throw new IllegalArgumentException("sessionId must not be blank");
+        }
+        if (deviceType == null) {
+            throw new IllegalArgumentException("deviceType must not be null");
+        }
 
         return Jwts.builder()
                 .issuer(jwtTokenConfig.getIssuer())
                 .audience().add(jwtTokenConfig.getAudience()).and()
                 .subject(subject)
                 .claim(TOKEN_TYPE, tokenType)
+                .claim(SESSION_ID, sessionId)
+                .claim(DEVICE_TYPE, deviceType.name())
                 .id(tokenId)
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt))
@@ -90,7 +97,20 @@ public class JwtServiceImpl implements JwtService {
             throw new MalformedJwtException("JWT must contain jti, sub, iat, and exp with a positive lifetime");
         }
 
-        return new TokenContext(tokenId, subject, issuedAt.getTime(), expiresAt.getTime(), null, null);
+        if (!(claims.get(SESSION_ID) instanceof String sessionId) || sessionId.isBlank()) {
+            throw new MalformedJwtException("JWT must contain a non-blank sid");
+        }
+        if (!(claims.get(DEVICE_TYPE) instanceof String deviceName)) {
+            throw new MalformedJwtException("JWT must contain a device_type string");
+        }
+        DeviceType deviceType;
+        try {
+            deviceType = DeviceType.valueOf(deviceName);
+        } catch (IllegalArgumentException ex) {
+            throw new MalformedJwtException("Unsupported device_type", ex);
+        }
+
+        return new TokenContext(tokenId, subject, sessionId, deviceType, issuedAt.getTime(), expiresAt.getTime());
     }
 
 }

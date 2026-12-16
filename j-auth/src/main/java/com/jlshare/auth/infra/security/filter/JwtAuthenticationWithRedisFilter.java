@@ -5,12 +5,15 @@ import com.jlshare.auth.infra.token.bean.TokenContext;
 import com.jlshare.auth.infra.token.service.JwtService;
 import com.jlshare.auth.rbac.service.ISysUserService;
 import com.jlshare.auth.rbac.vo.UserAllRoleAndPermission;
+import com.jlshare.auth.session.service.LoginSessionService;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -20,7 +23,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.security.Security;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,12 +31,14 @@ public class JwtAuthenticationWithRedisFilter extends OncePerRequestFilter {
 
     private final ObjectMapper objectMapper;
     private final JwtService jwtService;
+    private final LoginSessionService loginSessionService;
     private final ISysUserService sysUserService;
 
     public JwtAuthenticationWithRedisFilter(ObjectMapper objectMapper, JwtService jwtService,
-                                            ISysUserService sysUserService) {
+                                            LoginSessionService loginSessionService, ISysUserService sysUserService) {
         this.objectMapper = objectMapper;
         this.jwtService = jwtService;
+        this.loginSessionService = loginSessionService;
         this.sysUserService = sysUserService;
     }
 
@@ -60,7 +64,18 @@ public class JwtAuthenticationWithRedisFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 接入 Redis 会话校验后，先确认会话有效，再查询角色和权限。
+        // JWT 验签通过后，还要确认这枚访问令牌仍属于当前会话。
+        try {
+            loginSessionService.validateOneSession(userId, context.getSessionId(), context.getTokenId());
+        } catch (BadCredentialsException e) {
+            writeErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "登录会话已失效，请重新登录");
+            return;
+        } catch (DataAccessException e) {
+            logger.error("读取登录会话失败", e);
+            writeErrorResponse(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "暂时无法校验会话，请稍后重试");
+            return;
+        }
+
         UserAllRoleAndPermission userAuthorities = sysUserService.getUserAllRoleAndPermission(userId);
         if (userAuthorities == null) {
             writeErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "用户不存在或已删除");

@@ -32,12 +32,16 @@
 
 ## 签发和校验
 
-业务模块只需注入 `JwtService`。会话服务为每枚令牌生成唯一的 `tokenId`，签发时将它和用户标识 `subject` 一起传入。`JwtService` 将两者分别写入 `jti` 和 `sub`，从 `JwtTokenConfig` 读取有效期，并将用途写入 `token_type`。验签后可用 `TokenContext.getTokenId()` 取回签发时传入的 ID，供会话校验使用。
+单独签发或校验令牌时，业务模块只需注入 `JwtService`。登录时，会话服务生成一个 `sessionId`，为两枚令牌分别生成独立的 `tokenId`。同一次登录的访问令牌和刷新令牌共用 `subject`、`sessionId` 和 `deviceType`。续签时沿用当前会话的 ID 和设备类型，重新登录时生成新的会话 ID。
 
 | 用途 | 签发 | 校验 | `token_type` |
 | --- | --- | --- | --- |
-| 访问业务接口 | `issueAccessToken(subject, accessTokenId)` | `verifyAccessToken(token)` | `access` |
-| 刷新会话 | `issueRefreshToken(subject, refreshTokenId)` | `verifyRefreshToken(token)` | `refresh` |
+| 访问业务接口 | `issueAccessToken(subject, accessTokenId, sessionId, deviceType)` | `verifyAccessToken(token)` | `access` |
+| 刷新会话 | `issueRefreshToken(subject, refreshTokenId, sessionId, deviceType)` | `verifyRefreshToken(token)` | `refresh` |
+
+`SingleSessionPolicy` 通过构造器注入与 `JwtServiceImpl` 共用的 `JwtTokenConfig`。创建会话时，服务端只读取一次当前时间，将同一个 `issuedAt` 作为第五个参数传给两个签发方法。双方都按配置中的有效期从整秒计算到期时间，因此登录响应和 Redis 字段过期时间可以直接使用计算结果，无需再解析刚签发的令牌。客户端传回的令牌仍须验签。
+
+验签后从 `TokenContext` 读取用户 ID（`getSubject()`）、会话 ID（`getSessionId()`）、设备类型（`getDeviceType()`）和当前令牌 ID（`getTokenId()`）。两种令牌都要求 `sid` 为非空白字符串，`device_type` 为 `PC` 或 `MOBILE`。设备类型用于选择会话分组，同类型的不同登录由 `sid` 区分。
 
 两种令牌共用 `AuthConfig` 装配的签名密钥和验签器。`token_type` 为必填声明。验签通过后，如果用途缺失、未知或与校验入口不匹配，服务会抛出 `UnsupportedJwtException`。 [AuthConfig.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/config/AuthConfig.java) · [JwtServiceImpl.java](../j-auth/src/main/java/com/jlshare/auth/infra/token/service/impl/JwtServiceImpl.java)
 

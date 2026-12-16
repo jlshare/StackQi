@@ -4,6 +4,8 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 @ConfigurationProperties(prefix = "auth.jwt")
 public class JwtTokenConfig {
@@ -36,7 +38,13 @@ public class JwtTokenConfig {
         }
     }
 
+    public Instant accessTokenExpiresAt(Instant issuedAt) {
+        return issuedAt.truncatedTo(ChronoUnit.SECONDS).plusSeconds(accessTokenTtl.getSeconds());
+    }
 
+    public Instant refreshTokenExpiresAt(Instant issuedAt) {
+        return issuedAt.truncatedTo(ChronoUnit.SECONDS).plusSeconds(refreshTokenTtl.getSeconds());
+    }
 
     public String getIssuer() {
         return issuer;
