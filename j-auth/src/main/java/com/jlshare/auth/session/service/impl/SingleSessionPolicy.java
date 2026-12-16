@@ -10,12 +10,15 @@ import com.jlshare.auth.session.bean.SessionEnums;
 import com.jlshare.auth.session.bean.SessionManageBean;
 import com.jlshare.auth.session.service.LoginSessionService;
 
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -93,7 +96,48 @@ public class SingleSessionPolicy implements LoginSessionService {
 
 
     @Override
-    public void removeOneSession() {
+    public void removeOneSession(Long userId, String sid) {
+
+        Long delete = stringRedisTemplate.opsForHash().delete(SessionEnums.LoginKey + userId, getLoginPolicy());
+
+        byte[] key = (SessionEnums.LoginKey + userId).getBytes(StandardCharsets.UTF_8);
+        byte[] field = getLoginPolicy().getBytes(StandardCharsets.UTF_8);
+        stringRedisTemplate.execute(new RedisCallback<List<Object>>() {
+            @Override
+            public @Nullable List<Object> doInRedis(RedisConnection connection) throws DataAccessException {
+
+                //执行删除操作之前，要WATCH一下，防止被刷新掉，退出的就不是本次会话了
+
+                connection.watch(key);
+
+                try {
+                    byte[] stored = connection.hashCommands().hGet(key, field);
+
+                    String s = new String(stored, StandardCharsets.UTF_8);
+
+                    SessionManageBean sessionManageBean = readSession(s);
+
+                    if (!sid.equals(sessionManageBean.getSessionId())) {
+                        throw new IllegalArgumentException("会话不一致");
+                    }
+                }catch (RuntimeException ex){
+                    connection.unwatch();
+                    throw new xxxx
+                }
+
+                connection.multi();
+
+                connection.commands().del(key);
+
+                connection.exec();
+
+
+
+            }
+        });
+
+
+
 
     }
 
